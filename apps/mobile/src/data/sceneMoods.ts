@@ -40,6 +40,7 @@ const base = (particles: ParticleTheme): SceneMood => ({
 const DEFAULT_MOOD: SceneMood = base('embers');
 
 export const SCENE_MOODS: Record<string, SceneMood> = {
+  // --- A Letter from Paris ---
   'scene-1-letter': base('embers'),
   'scene-2-arrival': base('embers'),
   'scene-3-cafe': base('rain'),
@@ -48,6 +49,16 @@ export const SCENE_MOODS: Record<string, SceneMood> = {
   'scene-6-dinner': base('candle'),
   'scene-7-kiss': base('embers'),
   'scene-8-eiffel': base('sparkle'),
+
+  // --- The Midnight Library of Hearts ---
+  'lib-1-book': base('embers'),       // the glowing book appears
+  'lib-2-library': base('dust'),      // vast shelves, floating dust
+  'lib-3-librarian': base('candle'),  // candlelit desk
+  'lib-4-almosts': base('dust'),      // faded memory books
+  'lib-5-blush': base('embers'),      // warm red-gold romance aisle
+  'lib-6-forbidden': base('embers'),  // tense forbidden shelf
+  'lib-7-truth': base('rain'),        // rain on the reading-room glass
+  'lib-8-final': base('sparkle'),     // glowing final chapter
 };
 
 export function getSceneMood(sceneId: string): SceneMood {

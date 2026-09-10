@@ -5,26 +5,28 @@
  * score effects and points to the next scene. At the end, the score
  * summary + chosen choice labels + ending preference are sent to the AI
  * to write the personalised final novel.
+ *
+ * Scores are a flexible map so each story can track its own emotional
+ * dimensions (Paris uses confidence/heartbreak; Midnight Library uses
+ * courage/regret). All keys are optional and default to 0.
  */
 
 export type Genre = 'romance' | 'mystery' | 'fantasy' | 'horror';
 
-/** Hidden scores tracked across a play session (never shown to player). */
-export interface StoryScores {
-  romanceScore: number;
-  trustScore: number;
-  mysteryScore: number;
-  confidenceScore: number;
-  heartbreakScore: number;
-}
+/** Every score dimension used by any story. Stories use the subset they need. */
+export type ScoreKey =
+  | 'romanceScore'
+  | 'trustScore'
+  | 'mysteryScore'
+  | 'confidenceScore'
+  | 'heartbreakScore'
+  | 'courageScore'
+  | 'regretScore';
 
-export const emptyScores = (): StoryScores => ({
-  romanceScore: 0,
-  trustScore: 0,
-  mysteryScore: 0,
-  confidenceScore: 0,
-  heartbreakScore: 0,
-});
+/** Hidden scores tracked across a play session (never shown to player). */
+export type StoryScores = Partial<Record<ScoreKey, number>>;
+
+export const emptyScores = (): StoryScores => ({});
 
 export type EndingPreference =
   | 'happy_romance'
@@ -33,7 +35,7 @@ export type EndingPreference =
   | 'slow_burn';
 
 /** Partial score deltas a choice applies. */
-export type ScoreEffects = Partial<StoryScores>;
+export type ScoreEffects = StoryScores;
 
 export interface Choice {
   id: string;
@@ -65,6 +67,12 @@ export interface Story {
   loveInterest: string;
   scenes: Scene[];
   startSceneId: string;
+  /** Short premise used when building the AI prompt for this story. */
+  premise?: string;
+  /** Genre line used in the AI prompt (e.g. "Romance, mystery, magical realism"). */
+  promptGenre?: string;
+  /** Per-story ending type names; falls back to the shared defaults. */
+  endingNames?: Partial<Record<EndingPreference, string>>;
 }
 
 /** A single recorded choice during a play session. */
@@ -95,10 +103,18 @@ export interface GeneratedNovel {
   finalLine: string;
 }
 
-/** Maps an ending preference to a human-readable ending type name. */
+/** Default ending type names (used when a story doesn't override them). */
 export const ENDING_TYPE_NAMES: Record<EndingPreference, string> = {
   happy_romance: 'The Beginning',
   bittersweet: 'The Beautiful Almost',
   mystery_romance: "The Letter's Secret",
   slow_burn: 'Slowly, Then Forever',
 };
+
+/** Resolve an ending name for a story, preferring its own overrides. */
+export function endingNameFor(
+  story: Pick<Story, 'endingNames'>,
+  ending: EndingPreference,
+): string {
+  return story.endingNames?.[ending] ?? ENDING_TYPE_NAMES[ending];
+}

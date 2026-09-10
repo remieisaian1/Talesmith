@@ -5,6 +5,7 @@ import type {
   Choice,
   PlaySession,
   StoryScores,
+  ScoreKey,
   RecordedChoice,
   GeneratedNovel,
 } from '../types/story';
@@ -12,11 +13,12 @@ import { emptyScores } from '../types/story';
 
 const SESSIONS_KEY = '@talesmith:sessions';
 const ACTIVE_KEY = '@talesmith:activeSession';
+const SELECTED_STORY_KEY = '@talesmith:selectedStory';
 
 /** Apply a choice's score effects onto a running total. */
 export function applyEffects(scores: StoryScores, choice: Choice): StoryScores {
   const next: StoryScores = { ...scores };
-  (Object.keys(choice.effects) as (keyof StoryScores)[]).forEach(key => {
+  (Object.keys(choice.effects) as ScoreKey[]).forEach(key => {
     next[key] = (next[key] ?? 0) + (choice.effects[key] ?? 0);
   });
   return next;
@@ -58,6 +60,24 @@ export function recordChoice(
 /** Look up a scene by id. */
 export function getScene(story: Story, sceneId: string): Scene | undefined {
   return story.scenes.find(s => s.id === sceneId);
+}
+
+// ---- Selected story (which story the player is about to play) ----
+
+export async function setSelectedStory(storyId: string): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SELECTED_STORY_KEY, storyId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function getSelectedStory(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(SELECTED_STORY_KEY);
+  } catch {
+    return null;
+  }
 }
 
 // ---- Persistence ----

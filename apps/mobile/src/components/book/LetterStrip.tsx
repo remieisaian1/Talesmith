@@ -25,6 +25,7 @@ export const LetterStrip: React.FC<LetterStripProps> = ({
   style,
 }) => {
   const appear = useRef(new Animated.Value(0)).current;
+  const press = useRef(new Animated.Value(0)).current; // 0 = rest, 1 = pressed
 
   useEffect(() => {
     if (!visible) {
@@ -41,17 +42,38 @@ export const LetterStrip: React.FC<LetterStripProps> = ({
     return () => clearTimeout(t);
   }, [visible, appearDelay, appear]);
 
+  const handlePressIn = () => {
+    Animated.spring(press, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 0,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(press, {
+      toValue: 0,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 10,
+    }).start();
+  };
+
+  const appearY = appear.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
+  const pressScale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.96] });
+
   return (
     <Animated.View
       style={{
         opacity: appear,
-        transform: [
-          { translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
-        ],
+        transform: [{ translateY: appearY }, { scale: pressScale }],
       }}
     >
       <Pressable
         onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
         style={({ pressed }) => [styles.strip, pressed && styles.pressed, style]}
       >
         <AppText variant="bodyItalic" color="ink" align="center" style={styles.label}>
@@ -80,7 +102,6 @@ const styles = StyleSheet.create({
   },
   pressed: {
     backgroundColor: colors.parchmentLight,
-    transform: [{ translateY: -2 }],
     borderColor: colors.gold,
   },
   label: {

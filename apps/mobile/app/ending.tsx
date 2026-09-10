@@ -5,11 +5,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../src/components/common/AppText';
 import { AppButton } from '../src/components/common/AppButton';
 import { LetterStrip } from '../src/components/book/LetterStrip';
+import { BackToStory } from '../src/components/common/BackToStory';
+import { BookHeader } from '../src/components/common/BookHeader';
 import {
   loadActiveSession,
   clearActiveSession,
   saveToLibrary,
 } from '../src/store/storyStore';
+import {
+  saveFinalStory,
+  getBookProgress,
+  saveBookProgress,
+  type SavedStory,
+} from '../src/store/progressStore';
+import { getStory } from '../src/data/stories';
 import { generateNovel, LOADING_MESSAGES } from '../src/services/storyGenerator';
 import type { PlaySession, GeneratedNovel } from '../src/types/story';
 import { colors, spacing, lineHeights } from '../src/theme';
@@ -63,7 +72,32 @@ export default function EndingScreen() {
 
   const handleSave = async () => {
     if (!session || !novel) return;
+    // Keep the legacy library save for backward compatibility
     await saveToLibrary(session, novel);
+
+    // Save into My Stories (new progress system)
+    const story = getStory(session.storyId);
+    const saved: SavedStory = {
+      id: `${session.storyId}-${Date.now()}`,
+      bookId: session.storyId,
+      bookTitle: story?.title ?? session.storyTitle,
+      title: novel.title,
+      subtitle: novel.subtitle,
+      endingType: novel.endingType,
+      story: novel.story,
+      finalLine: novel.finalLine,
+      history: [],
+      scores: session.scores,
+      createdAt: Date.now(),
+    };
+    await saveFinalStory(saved);
+
+    // Mark this book completed in per-book progress
+    const prog = await getBookProgress(session.storyId);
+    if (prog) {
+      await saveBookProgress({ ...prog, isCompleted: true });
+    }
+
     await clearActiveSession();
     setSaved(true);
   };
@@ -105,6 +139,8 @@ export default function EndingScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.goldLine, { marginTop: insets.top + spacing.md }]} />
+      <BackToStory style={styles.backBtn} />
+      {session && <BookHeader title={session.storyTitle} />}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Animated.View style={{ opacity: fade }}>
           <AppText variant="label" align="center" style={styles.endingType}>
@@ -172,6 +208,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.9,
     shadowRadius: 8,
     elevation: 4,
+  },
+  backBtn: {
+    marginLeft: spacing.lg,
+    marginTop: spacing.md,
   },
   content: {
     paddingHorizontal: spacing.lg,

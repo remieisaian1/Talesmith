@@ -2,18 +2,33 @@ import React, { useRef, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppText } from '../src/components/common/AppText';
-import { colors, spacing, radii } from '../src/theme';
+import { setSelectedStory, clearActiveSession } from '../src/store/storyStore';
+import { colors, spacing } from '../src/theme';
 
 interface Portal {
   genre: string;
   glyph: string;
   quote: string;
   available: boolean;
+  /** Story this card launches, if any. */
+  storyId?: string;
 }
 
 const PORTALS: Portal[] = [
-  { genre: 'Romance', glyph: '\u2766', quote: 'A message sent at midnight. A secret kept too long.', available: true },
-  { genre: 'Mystery', glyph: '\u2726', quote: 'The key fits a door no one remembers building.', available: false },
+  {
+    genre: 'Romance',
+    glyph: '\u2766',
+    quote: 'A message sent at midnight. A secret kept too long.',
+    available: true,
+    storyId: 'letter-from-paris',
+  },
+  {
+    genre: 'The Midnight Library',
+    glyph: '\u2726',
+    quote: 'A book appears at midnight, your name written in gold.',
+    available: true,
+    storyId: 'midnight-library',
+  },
   { genre: 'Fantasy', glyph: '\u2727', quote: 'The crown chooses its next keeper.', available: false },
   { genre: 'Horror', glyph: '\u263e', quote: 'The house only appears when it rains.', available: false },
 ];
@@ -21,9 +36,10 @@ const PORTALS: Portal[] = [
 export default function GenreScreen() {
   const router = useRouter();
 
-  const handleSelect = (portal: Portal) => {
-    if (!portal.available) return;
-    // Romance -> begin the letter scene
+  const handleSelect = async (portal: Portal) => {
+    if (!portal.available || !portal.storyId) return;
+    await setSelectedStory(portal.storyId);
+    await clearActiveSession();
     router.push('/page-one');
   };
 
@@ -136,7 +152,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   glyph: { fontSize: 24, marginBottom: spacing.xs },
-  genre: { fontSize: 13, letterSpacing: 6, marginBottom: spacing.md },
+  genre: { fontSize: 13, letterSpacing: 4, marginBottom: spacing.md, textAlign: 'center' },
   quote: { fontSize: 19, maxWidth: 260 },
   locked: { fontSize: 9, letterSpacing: 4, marginTop: spacing.md },
   footer: { fontSize: 9, letterSpacing: 4, marginTop: spacing.md },

@@ -1,33 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop, Path, ClipPath, Rect, G } from 'react-native-svg';
+import { Animated, StyleSheet, Text } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop, ClipPath, Rect, G } from 'react-native-svg';
 import { colors, fontFamilies } from '../../theme';
 
 interface WaxSealProps {
   size?: number;
   letter?: string;
-  /** When true, the seal splits down the middle and the two halves open. */
-  cracked?: boolean;
+  /** When true, only the top half of the seal is shown (opened-letter look). */
+  half?: boolean;
 }
-
-const AnimatedG = Animated.createAnimatedComponent(G);
 
 /**
  * A red wax seal.
  *
  * - Pulsing red glow (iOS shadow, Android static elevation)
  * - Letter fades out/in when `letter` changes
- * - When `cracked` flips true, the seal splits vertically down the
- *   middle and the two halves rotate open like a breaking seal.
+ * - `half` shows only the top half, as if the seal has been broken and
+ *   the upper piece remains on the letter flap. No crack, no animation.
  */
-export const WaxSeal: React.FC<WaxSealProps> = ({
-  size = 110,
-  letter = 'T',
-  cracked = false,
-}) => {
+export const WaxSeal: React.FC<WaxSealProps> = ({ size = 110, letter = 'T', half = false }) => {
   const glow = useRef(new Animated.Value(0)).current;
   const letterOpacity = useRef(new Animated.Value(1)).current;
-  const open = useRef(new Animated.Value(0)).current; // 0 closed, 1 open
   const [displayLetter, setDisplayLetter] = useState(letter);
 
   // Pulsing glow
@@ -51,103 +44,67 @@ export const WaxSeal: React.FC<WaxSealProps> = ({
     });
   }, [letter, displayLetter, letterOpacity]);
 
-  // Open from the middle
-  useEffect(() => {
-    if (!cracked) {
-      open.setValue(0);
-      return;
-    }
-    // fade the monogram first, then swing the halves apart
-    Animated.sequence([
-      Animated.timing(letterOpacity, { toValue: 0, duration: 250, useNativeDriver: true }),
-      Animated.timing(open, { toValue: 1, duration: 900, useNativeDriver: true }),
-    ]).start();
-  }, [cracked, open, letterOpacity]);
-
   const shadowOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.85] });
   const shadowRadius = glow.interpolate({ inputRange: [0, 1], outputRange: [14, 30] });
 
-  // Left half pivots on its right edge, right half on its left edge.
-  // We fake the hinge by translating out + skewing via translateX.
-  const leftShift = open.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.42] });
-  const rightShift = open.interpolate({ inputRange: [0, 1], outputRange: [0, size * 0.42] });
-  const leftScaleX = open.interpolate({ inputRange: [0, 1], outputRange: [1, 0.55] });
-  const rightScaleX = open.interpolate({ inputRange: [0, 1], outputRange: [1, 0.55] });
-  const halfFade = open.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0.55] });
-
-  const renderHalf = (side: 'left' | 'right') => (
-    <Svg width={size} height={size} viewBox="0 0 100 100">
-      <Defs>
-        <RadialGradient id={`wax-${side}`} cx="32%" cy="32%" r="70%">
-          <Stop offset="0%" stopColor={colors.waxRedLight} />
-          <Stop offset="50%" stopColor={colors.waxRed} />
-          <Stop offset="100%" stopColor={colors.waxRedDeep} />
-        </RadialGradient>
-        <ClipPath id={`clip-${side}`}>
-          {side === 'left' ? (
-            <Rect x="0" y="0" width="50" height="100" />
-          ) : (
-            <Rect x="50" y="0" width="50" height="100" />
-          )}
-        </ClipPath>
-      </Defs>
-      <G clipPath={`url(#clip-${side})`}>
-        <Circle cx="50" cy="50" r="48" fill={`url(#wax-${side})`} />
-        <Circle
-          cx="50"
-          cy="50"
-          r="42"
-          fill="none"
-          stroke={colors.goldBright}
-          strokeOpacity={0.5}
-          strokeWidth={0.7}
-          strokeDasharray="3,3"
-        />
-        {/* torn inner edge along the split */}
-        <Path
-          d="M50 2 L47 20 L52 38 L46 56 L51 74 L48 90 L50 98"
-          stroke={colors.waxRedDeep}
-          strokeWidth={1.4}
-          fill="none"
-          strokeLinejoin="round"
-        />
-      </G>
-    </Svg>
-  );
+  // When half, the SVG canvas is only the top portion of the circle, and
+  // the monogram sits lower so it reads as the bottom edge of the piece.
+  const canvasHeight = half ? size * 0.5 : size;
 
   return (
     <Animated.View
       style={[
         styles.container,
-        { width: size, height: size, shadowOpacity, shadowRadius },
+        { width: size, height: canvasHeight, shadowOpacity, shadowRadius },
       ]}
     >
-      {/* Left half */}
-      <Animated.View
-        style={[
-          styles.half,
-          { width: size, height: size, transform: [{ translateX: leftShift }, { scaleX: leftScaleX }], opacity: halfFade },
-        ]}
-      >
-        {renderHalf('left')}
-      </Animated.View>
+      <Svg width={size} height={canvasHeight} viewBox={half ? '0 0 100 50' : '0 0 100 100'}>
+        <Defs>
+          <RadialGradient id="wax" cx="32%" cy="32%" r="70%">
+            <Stop offset="0%" stopColor={colors.waxRedLight} />
+            <Stop offset="50%" stopColor={colors.waxRed} />
+            <Stop offset="100%" stopColor={colors.waxRedDeep} />
+          </RadialGradient>
+          {half && (
+            <ClipPath id="topHalf">
+              <Rect x="0" y="0" width="100" height="50" />
+            </ClipPath>
+          )}
+        </Defs>
+        <G clipPath={half ? 'url(#topHalf)' : undefined}>
+          <Circle cx="50" cy="50" r="48" fill="url(#wax)" />
+          <Circle
+            cx="50"
+            cy="50"
+            r="42"
+            fill="none"
+            stroke={colors.goldBright}
+            strokeOpacity={0.5}
+            strokeWidth={0.7}
+            strokeDasharray="3,3"
+          />
+          {half && (
+            /* slightly darker torn bottom edge of the broken piece */
+            <Rect x="0" y="47" width="100" height="3" fill={colors.waxRedDeep} opacity={0.5} />
+          )}
+        </G>
+      </Svg>
 
-      {/* Right half */}
-      <Animated.View
-        style={[
-          styles.half,
-          { width: size, height: size, transform: [{ translateX: rightShift }, { scaleX: rightScaleX }], opacity: halfFade },
-        ]}
-      >
-        {renderHalf('right')}
-      </Animated.View>
-
-      {/* Monogram on top (fades out when opening) */}
+      {/* Monogram. On the half seal it sits near the bottom edge of the piece. */}
       <Animated.View
         pointerEvents="none"
-        style={[styles.letterLayer, { width: size, height: size, opacity: letterOpacity }]}
+        style={[
+          styles.letterLayer,
+          {
+            width: size,
+            height: canvasHeight,
+            opacity: letterOpacity,
+            justifyContent: half ? 'flex-end' : 'center',
+            paddingBottom: half ? size * 0.04 : 0,
+          },
+        ]}
       >
-        <Text style={[styles.letter, { fontSize: size * 0.42 }]}>{displayLetter}</Text>
+        <Text style={[styles.letter, { fontSize: size * 0.34 }]}>{displayLetter}</Text>
       </Animated.View>
     </Animated.View>
   );
@@ -162,17 +119,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  half: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-  },
   letterLayer: {
     position: 'absolute',
     top: 0,
     left: 0,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   letter: {
     color: 'rgba(255, 232, 210, 0.92)',

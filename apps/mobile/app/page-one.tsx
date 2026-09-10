@@ -5,40 +5,70 @@ import {
   Animated,
   ScrollView,
   Dimensions,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../src/components/common/AppText';
-import { WaxSeal } from '../src/components/book/WaxSeal';
 import { LetterStrip } from '../src/components/book/LetterStrip';
 import { useInkReveal } from '../src/hooks/useInkReveal';
-import { useUserName } from '../src/hooks/useUserName';
-import { clearActiveSession } from '../src/store/storyStore';
+import { BackToStory } from '../src/components/common/BackToStory';
+import { BookHeader } from '../src/components/common/BookHeader';
+import { clearActiveSession, getSelectedStory } from '../src/store/storyStore';
+import { startBookProgress, getBookProgress } from '../src/store/progressStore';
+import { getStory } from '../src/data/stories';
 import { colors, spacing, fontFamilies, lineHeights } from '../src/theme';
 
 const { height: screenHeight } = Dimensions.get('window');
 
-const OPENING_LINE = 'You were not supposed to find this letter.';
+const OPENINGS = {
+  'letter-from-paris': {
+    line: 'You were not supposed to find this letter.',
+    choices: [
+      { id: 'open', label: 'Open the letter' },
+      { id: 'first-line', label: 'Let the gold ink pull you closer' },
+      { id: 'set-down', label: 'Set the letter down' },
+    ],
+  },
+  'midnight-library': {
+    line: 'A book waits on your doorstep, your name written across it in gold.',
+    choices: [
+      { id: 'open', label: 'Open the book' },
+      { id: 'first-line', label: 'Trace the gold letters of your name' },
+      { id: 'set-down', label: 'Leave the book unopened' },
+    ],
+  },
+};
 
-const CHOICES = [
-  { id: 'open', label: 'Open the letter' },
-  { id: 'first-line', label: 'Let the gold ink pull you closer' },
-  { id: 'set-down', label: 'Set the letter down' },
-];
+const DEFAULT_OPENING = OPENINGS['letter-from-paris'];
 
 export default function PageOne() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { name } = useUserName();
-  const initial = name?.[0]?.toUpperCase() ?? 'T';
 
-  // Sequence: card fades in -> seal cracks -> ink writes -> choices appear
+  const [opening, setOpening] = useState(DEFAULT_OPENING);
+  const [storyId, setStoryId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    getSelectedStory().then(id => {
+      if (!mounted) return;
+      setStoryId(id);
+      if (id && OPENINGS[id as keyof typeof OPENINGS]) {
+        setOpening(OPENINGS[id as keyof typeof OPENINGS]);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Sequence: card fades in -> ink writes -> choices appear
   const cardOpacity = useRef(new Animated.Value(0)).current;
   const goldLine = useRef(new Animated.Value(0)).current;
-  const [cracked, setCracked] = useState(false);
   const [startInk, setStartInk] = useState(false);
 
-  const { shown, done } = useInkReveal(OPENING_LINE, {
+  const { shown, done } = useInkReveal(opening.line, {
     enabled: startInk,
     speed: 52,
     startDelay: 300,
@@ -57,13 +87,10 @@ export default function PageOne() {
       useNativeDriver: true,
     }).start();
 
-    // crack the seal shortly after the card appears
-    const crackTimer = setTimeout(() => setCracked(true), 800);
-    // begin writing once the seal has finished opening
-    const inkTimer = setTimeout(() => setStartInk(true), 2100);
+    // begin writing once the opened letter has settled in
+    const inkTimer = setTimeout(() => setStartInk(true), 900);
 
     return () => {
-      clearTimeout(crackTimer);
       clearTimeout(inkTimer);
     };
   }, [cardOpacity, goldLine]);
@@ -79,13 +106,31 @@ export default function PageOne() {
       return;
     }
     // Both "read it all" and "read first line" open the story.
-    // Clear any stale session so we always begin at Scene 1.
+    // Ensure per-book progress exists so Library/My Stories stay in sync.
     await clearActiveSession();
+    const id = storyId ?? (await getSelectedStory());
+    if (id) {
+      const existing = await getBookProgress(id);
+      if (!existing || existing.isCompleted) {
+        const story = getStory(id);
+        if (story) await startBookProgress(id, story.startSceneId);
+      }
+    }
     router.replace('/play');
   };
 
+  const showLibraryFrame = storyId === 'midnight-library';
+
   return (
     <View style={styles.root}>
+      {showLibraryFrame && (
+        <Image
+          source={require('../assets/images/library-frame.png')}
+          style={styles.frame}
+          resizeMode="contain"
+          pointerEvents="none"
+        />
+      )}
       {/* Gold glowing line across the top */}
       <Animated.View
         style={[
@@ -100,20 +145,14 @@ export default function PageOne() {
         ]}
       />
 
+      <BackToStory style={[styles.backBtn, { marginTop: spacing.sm }]} />
+      {storyId && <BookHeader title={getStory(storyId)?.title ?? ''} />}
+
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
         <Animated.View style={[styles.card, { opacity: cardOpacity }]}>
-          {/* Cracked seal sits at the top of the letter */}
-          <View style={styles.sealWrap}>
-            <WaxSeal size={92} letter={initial} cracked={cracked} />
-          </View>
-
-          <AppText variant="caption" align="center" color="inkQuiet" style={styles.innerLabel}>
-            The wax seal cracks
-          </AppText>
-
           {/* The line that writes itself in ink */}
           <View style={styles.lineWrap}>
             <AppText variant="display" align="center" style={styles.inkLine}>
@@ -125,20 +164,20 @@ export default function PageOne() {
           {/* Choices appear once the sentence finishes */}
           <View style={styles.choices}>
             <LetterStrip
-              label={CHOICES[0].label}
-              onPress={() => handleChoice(CHOICES[0].id)}
+              label={opening.choices[0].label}
+              onPress={() => handleChoice(opening.choices[0].id)}
               visible={done}
               appearDelay={150}
             />
             <LetterStrip
-              label={CHOICES[1].label}
-              onPress={() => handleChoice(CHOICES[1].id)}
+              label={opening.choices[1].label}
+              onPress={() => handleChoice(opening.choices[1].id)}
               visible={done}
               appearDelay={450}
             />
             <LetterStrip
-              label={CHOICES[2].label}
-              onPress={() => handleChoice(CHOICES[2].id)}
+              label={opening.choices[2].label}
+              onPress={() => handleChoice(opening.choices[2].id)}
               visible={done}
               appearDelay={750}
             />
@@ -154,6 +193,16 @@ export default function PageOne() {
 }
 
 const styles = StyleSheet.create({
+  frame: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    opacity: 0.5,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.parchment,
@@ -172,7 +221,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minHeight: screenHeight * 0.85,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
+    paddingTop: spacing['3xl'],
     paddingBottom: spacing['2xl'],
     justifyContent: 'center',
   },
@@ -181,11 +230,15 @@ const styles = StyleSheet.create({
     letterSpacing: 6,
     marginBottom: spacing.lg,
   },
+  backBtn: {
+    marginLeft: spacing.lg,
+    marginBottom: spacing.sm,
+  },
   card: {
     backgroundColor: colors.parchmentLight,
     borderWidth: 1,
     borderColor: colors.goldDeep,
-    paddingTop: spacing['2xl'],
+    paddingTop: spacing.xl,
     paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
     // soft folded-paper shadow
@@ -194,15 +247,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 24,
     elevation: 6,
-  },
-  sealWrap: {
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  innerLabel: {
-    fontSize: 9,
-    letterSpacing: 4,
-    marginBottom: spacing.xl,
   },
   lineWrap: {
     minHeight: 110,
